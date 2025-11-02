@@ -1,42 +1,32 @@
+// src/pages/perusahaan/profile/Profile.tsx
 import { useEffect, useState, FormEvent, ChangeEvent } from "react";
-import axios from "axios";
+import { useAuth, api } from "../../contexts/AuthContext";
 import Sidebar from "../../components/Sidebar";
 
 interface ProfileData {
   id?: number;
   nama_perusahaan: string;
-  bidang_usaha: string;
+  bidang_industri: string; // ✅ FIX: ganti bidang_usaha -> bidang_industri
   alamat: string;
-  kota: string;
-  provinsi: string;
   telepon: string;
   website?: string;
   deskripsi?: string;
-  pic_name: string;
-  pic_jabatan: string;
-  pic_telepon: string;
-  pic_email: string;
+  jumlah_karyawan: number; // ✅ ADD: field baru
   logo?: string;
-  status_verifikasi?: string;
 }
 
 const Profile = () => {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [hasProfile, setHasProfile] = useState(false);
   const [formData, setFormData] = useState<ProfileData>({
     nama_perusahaan: "",
-    bidang_usaha: "",
+    bidang_industri: "", // ✅ FIX
     alamat: "",
-    kota: "",
-    provinsi: "",
     telepon: "",
     website: "",
     deskripsi: "",
-    pic_name: "",
-    pic_jabatan: "",
-    pic_telepon: "",
-    pic_email: "",
+    jumlah_karyawan: 0, // ✅ ADD
   });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string>("");
@@ -48,33 +38,32 @@ const Profile = () => {
   const fetchProfile = async () => {
     try {
       setLoading(true);
-      const res = await axios.get("http://localhost:8000/api/perusahaan/profile");
+      console.log('🔄 Fetching profile data...');
+      
+      const res = await api.get("/api/perusahaan/profile");
+      console.log('📊 Profile API response:', res.data);
+      
       if (res.data.success) {
         const profile = res.data.data;
+        console.log('📋 Profile data:', profile);
+        
         setFormData({
           nama_perusahaan: profile.nama_perusahaan || "",
-          bidang_usaha: profile.bidang_usaha || "",
+          bidang_industri: profile.bidang_industri || "", // ✅ FIX
           alamat: profile.alamat || "",
-          kota: profile.kota || "",
-          provinsi: profile.provinsi || "",
           telepon: profile.telepon || "",
           website: profile.website || "",
           deskripsi: profile.deskripsi || "",
-          pic_name: profile.pic_name || "",
-          pic_jabatan: profile.pic_jabatan || "",
-          pic_telepon: profile.pic_telepon || "",
-          pic_email: profile.pic_email || "",
+          jumlah_karyawan: profile.jumlah_karyawan || 0, // ✅ ADD
         });
+        
         if (profile.logo) {
           setLogoPreview(`http://localhost:8000/storage/${profile.logo}`);
         }
-        setHasProfile(true);
       }
     } catch (err: any) {
-      if (err.response?.status !== 404) {
-        console.error("Error fetching profile:", err);
-      }
-      setHasProfile(false);
+      console.error("❌ Error fetching profile:", err);
+      console.error("❌ Error response:", err.response?.data);
     } finally {
       setLoading(false);
     }
@@ -83,9 +72,11 @@ const Profile = () => {
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
+    const { name, value, type } = e.target;
+    
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value,
+      [name]: type === 'number' ? parseInt(value) || 0 : value,
     });
   };
 
@@ -102,43 +93,52 @@ const Profile = () => {
     setSaving(true);
 
     try {
-      const submitData = new FormData();
-      Object.keys(formData).forEach((key) => {
-        submitData.append(key, formData[key as keyof ProfileData] as string);
-      });
-
+      console.log('💾 Saving profile data:', formData);
+      
+      // Convert form data to base64 for logo
+      const submitData = { ...formData };
+      
       if (logoFile) {
-        submitData.append("logo", logoFile);
+        const base64Logo = await convertToBase64(logoFile);
+        submitData.logo = base64Logo;
       }
 
-      const res = await axios.post(
-        "http://localhost:8000/api/perusahaan/profile",
-        submitData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
-      );
-
+      const res = await api.put("/api/perusahaan/profile", submitData);
+      
+      console.log('✅ Save response:', res.data);
+      
       if (res.data.success) {
-        alert(res.data.message);
-        fetchProfile();
+        alert('Profile berhasil disimpan!');
+        fetchProfile(); // Refresh data
       }
     } catch (err: any) {
-      console.error("Error saving profile:", err);
+      console.error("❌ Error saving profile:", err);
       alert(err.response?.data?.message || "Gagal menyimpan profile");
     } finally {
       setSaving(false);
     }
   };
 
+  const convertToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = error => reject(error);
+    });
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen bg-gray-50">
         <Sidebar role="perusahaan" />
-        <main className="flex-1 p-8">
-          <p className="text-gray-500">Memuat data...</p>
+        <main className="flex-1 p-8 ml-64">
+          <div className="flex items-center justify-center h-64">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <p className="text-gray-500">Memuat profile...</p>
+            </div>
+          </div>
         </main>
       </div>
     );
@@ -148,35 +148,14 @@ const Profile = () => {
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar role="perusahaan" />
 
-      <main className="flex-1 p-8">
+      <main className="flex-1 p-8 ml-64">
         <div className="max-w-4xl mx-auto">
           <div className="mb-6">
             <h1 className="text-3xl font-bold text-gray-800">Profile Perusahaan</h1>
             <p className="text-gray-600 mt-1">
-              {hasProfile ? "Update informasi profile perusahaan Anda" : "Lengkapi profile perusahaan Anda"}
+              Kelola informasi profile perusahaan Anda
             </p>
           </div>
-
-          {formData.status_verifikasi && (
-            <div
-              className={`mb-6 p-4 rounded-lg ${
-                formData.status_verifikasi === "approved"
-                  ? "bg-green-50 border border-green-200 text-green-700"
-                  : formData.status_verifikasi === "rejected"
-                  ? "bg-red-50 border border-red-200 text-red-700"
-                  : "bg-yellow-50 border border-yellow-200 text-yellow-700"
-              }`}
-            >
-              <p className="font-medium">
-                Status Verifikasi:{" "}
-                {formData.status_verifikasi === "approved"
-                  ? "✓ Terverifikasi"
-                  : formData.status_verifikasi === "rejected"
-                  ? "✗ Ditolak"
-                  : "⏳ Menunggu Verifikasi"}
-              </p>
-            </div>
-          )}
 
           <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-md p-6 space-y-6">
             {/* Logo */}
@@ -215,7 +194,7 @@ const Profile = () => {
               </div>
             </div>
 
-            {/* Nama Perusahaan & Bidang Usaha */}
+            {/* Nama Perusahaan & Bidang Industri */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -225,7 +204,6 @@ const Profile = () => {
                   type="text"
                   name="nama_perusahaan"
                   required
-                  maxLength={255}
                   value={formData.nama_perusahaan}
                   onChange={handleChange}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -235,14 +213,13 @@ const Profile = () => {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Bidang Usaha <span className="text-red-500">*</span>
+                  Bidang Industri <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  name="bidang_usaha"
+                  name="bidang_industri"
                   required
-                  maxLength={255}
-                  value={formData.bidang_usaha}
+                  value={formData.bidang_industri}
                   onChange={handleChange}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="Teknologi, Manufaktur, dll"
@@ -250,21 +227,37 @@ const Profile = () => {
               </div>
             </div>
 
-            {/* Telepon */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Telepon <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="tel"
-                name="telepon"
-                required
-                maxLength={15}
-                value={formData.telepon}
-                onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="021xxxxxxxxx"
-              />
+            {/* Telepon & Jumlah Karyawan */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Telepon <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="tel"
+                  name="telepon"
+                  required
+                  value={formData.telepon}
+                  onChange={handleChange}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="021xxxxxxxxx"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Jumlah Karyawan
+                </label>
+                <input
+                  type="number"
+                  name="jumlah_karyawan"
+                  min="0"
+                  value={formData.jumlah_karyawan}
+                  onChange={handleChange}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  placeholder="0"
+                />
+              </div>
             </div>
 
             {/* Website */}
@@ -280,41 +273,6 @@ const Profile = () => {
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="https://www.example.com"
               />
-            </div>
-
-            {/* Kota & Provinsi */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Kota <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  name="kota"
-                  required
-                  maxLength={100}
-                  value={formData.kota}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Jakarta"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Provinsi <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  name="provinsi"
-                  required
-                  maxLength={100}
-                  value={formData.provinsi}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="DKI Jakarta"
-                />
-              </div>
             </div>
 
             {/* Alamat */}
@@ -336,7 +294,7 @@ const Profile = () => {
             {/* Deskripsi */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Deskripsi
+                Deskripsi Perusahaan
               </label>
               <textarea
                 name="deskripsi"
@@ -344,79 +302,8 @@ const Profile = () => {
                 value={formData.deskripsi}
                 onChange={handleChange}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Deskripsi singkat tentang perusahaan"
+                placeholder="Deskripsi singkat tentang perusahaan, visi misi, dll."
               />
-            </div>
-
-            {/* PIC Info */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-semibold text-gray-800 border-b pb-2">PIC (Person in Charge)</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Nama PIC <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="pic_name"
-                    required
-                    maxLength={255}
-                    value={formData.pic_name}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="Nama lengkap PIC"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Jabatan PIC <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="pic_jabatan"
-                    required
-                    maxLength={255}
-                    value={formData.pic_jabatan}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="HRD, Manager, dll"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Telepon PIC <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    name="pic_telepon"
-                    required
-                    maxLength={15}
-                    value={formData.pic_telepon}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="08xxxxxxxxxx"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Email PIC <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    name="pic_email"
-                    required
-                    value={formData.pic_email}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="pic@example.com"
-                  />
-                </div>
-              </div>
             </div>
 
             {/* Submit Button */}
@@ -426,7 +313,7 @@ const Profile = () => {
                 disabled={saving}
                 className="flex-1 bg-blue-600 text-white py-3 px-6 rounded-lg hover:bg-blue-700 disabled:bg-blue-400 transition-colors font-medium"
               >
-                {saving ? "Menyimpan..." : hasProfile ? "Update Profile" : "Simpan Profile"}
+                {saving ? "Menyimpan..." : "Simpan Perubahan"}
               </button>
             </div>
           </form>

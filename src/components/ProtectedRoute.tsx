@@ -10,6 +10,14 @@ interface ProtectedRouteProps {
 export const ProtectedRoute = ({ children, allowedRoles = [] }: ProtectedRouteProps) => {
   const { user, loading } = useAuth();
 
+  // 🔥 TAMBAH DEBUG DI SINI
+  console.log("🛡️ ProtectedRoute Debug:");
+  console.log("User:", user);
+  console.log("User role:", user?.role);
+  console.log("Allowed roles:", allowedRoles);
+  console.log("Has access:", allowedRoles.includes(user?.role));
+  console.log("Loading:", loading);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -22,12 +30,15 @@ export const ProtectedRoute = ({ children, allowedRoles = [] }: ProtectedRoutePr
   }
 
   if (!user) {
+    console.log("❌ No user, redirect to login");
     return <Navigate to="/login" replace />;
   }
 
   if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+    console.log("❌ Role not allowed, redirect to unauthorized");
     return <Navigate to="/unauthorized" replace />;
   }
 
+  console.log("✅ Access granted!");
   return <>{children}</>;
 };
